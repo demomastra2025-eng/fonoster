@@ -407,6 +407,9 @@ message VoiceInStream {
     // Response to stopping the an active say speech
     VerbResponse stop_say_response = 18;
 
+    // Response to stop an audio stream
+    VerbResponse stop_stream_response = 19;
+
     // Response to a record request
     RecordResponse record_response = 11;
 

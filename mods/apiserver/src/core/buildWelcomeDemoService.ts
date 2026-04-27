@@ -40,9 +40,10 @@ function buildWelcomeDemoService() {
           (params: {
             request?: { mediaSessionRef: string; callerNumber: string };
             sayResponse?: unknown;
+            playResponse?: unknown;
           }) => {
             try {
-              const { request, sayResponse } = params;
+              const { request, sayResponse, playResponse } = params;
 
               if (request) {
                 const { callerNumber } = request;
@@ -60,14 +61,14 @@ function buildWelcomeDemoService() {
                 });
 
                 voice.write({
-                  sayRequest: {
-                    text: "Welcome to Fonoster! Your system is configured correctly and ready for voice application development. Goodbye!",
+                  playRequest: {
+                    url: "custom/fonoster-test",
                     mediaSessionRef: request.mediaSessionRef
                   }
                 });
               }
 
-              if (sayResponse && mediaSessionRef) {
+              if ((sayResponse || playResponse) && mediaSessionRef) {
                 logger.verbose("hanging up welcome demo session", {
                   mediaSessionRef
                 });

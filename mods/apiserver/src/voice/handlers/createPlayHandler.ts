@@ -17,11 +17,14 @@
  * limitations under the License.
  */
 import { PlayRequest } from "@fonoster/common";
+import { getLogger } from "@fonoster/logger";
 import { Client } from "ari-client";
 import { nanoid } from "nanoid";
 import { VoiceClient } from "../types";
 import { awaitForPlaybackFinished } from "./utils/awaitForPlaybackFinished";
 import { withErrorHandling } from "./utils/withErrorHandling";
+
+const logger = getLogger({ service: "apiserver", filePath: __filename });
 
 function createPlayHandler(ari: Client, voiceClient: VoiceClient) {
   return withErrorHandling(async (request: PlayRequest) => {
@@ -35,7 +38,15 @@ function createPlayHandler(ari: Client, voiceClient: VoiceClient) {
       playbackId: playbackRef
     });
 
-    await awaitForPlaybackFinished(ari, playbackRef);
+    const playbackFinished = await awaitForPlaybackFinished(ari, playbackRef);
+
+    if (!playbackFinished) {
+      logger.warn("playback finished event timed out", {
+        mediaSessionRef,
+        playbackRef,
+        url: request.url
+      });
+    }
 
     voiceClient.sendResponse({
       playResponse: {

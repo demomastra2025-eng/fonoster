@@ -30,6 +30,7 @@ import {
   RecordResponse,
   SayOptions,
   StreamEvent,
+  StreamAudioFormat,
   StreamGatherOptions,
   StreamOptions,
   VerbResponse,
@@ -361,9 +362,18 @@ class VoiceResponse {
       mediaSessionRef: this.request.mediaSessionRef,
       ...options
     });
+    stream.setMetadata({
+      mediaSessionRef: this.request.mediaSessionRef,
+      streamRef: startStreamResponse?.streamRef,
+      format: options?.format || StreamAudioFormat.WAV
+    });
 
     this.voice.on(StreamEvent.DATA, (result) => {
-      if (result.streamPayload) {
+      if (
+        result.streamPayload &&
+        (!result.streamPayload.streamRef ||
+          result.streamPayload.streamRef === startStreamResponse?.streamRef)
+      ) {
         stream.emit("payloadOut", result.streamPayload);
       }
     });

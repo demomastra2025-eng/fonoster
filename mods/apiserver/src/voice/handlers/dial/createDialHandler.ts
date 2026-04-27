@@ -16,21 +16,104 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { DialRequest, DialStatus, STASIS_APP_NAME } from "@fonoster/common";
+import {
+  CALL_CONTEXT,
+  DialRequest,
+  DialStatus,
+  STASIS_APP_NAME
+} from "@fonoster/common";
 import { Client } from "ari-client";
 import { v4 as uuidv4 } from "uuid";
 import { ASTERISK_SYSTEM_DOMAIN, ASTERISK_TRUNK } from "../../../envs";
 import { createHandleDialEventsWithVoiceClient } from "../../../utils";
 import { AriEvent as AE, ChannelVar, VoiceClient } from "../../types";
-import { createGetChannelVar } from "../../utils/createGetChannelVar";
+import { createGetChannelVarWithoutThrow } from "../../utils/createGetChannelVarWithoutThrow";
 import { handleChannelLeftBridge } from "./handleChannelLeftBridge";
 import { handleStasisEnd } from "./handleStasisEnd";
 import { handleStasisStart } from "./handleStasisStart";
+
+const APP_DESTINATION_PREFIX = "app:";
+
+function isAppDestination(destination: string) {
+  return destination.startsWith(APP_DESTINATION_PREFIX);
+}
+
+function getAppRefFromDestination(destination: string) {
+  return destination.slice(APP_DESTINATION_PREFIX.length).trim();
+}
 
 // TODO: Needs request validation
 function createDialHandler(ari: Client, voiceClient: VoiceClient) {
   return async function dial(request: DialRequest) {
     const { mediaSessionRef: channelId, destination, timeout } = request;
+
+    const callerChannel = await ari.channels.get({ channelId });
+    const getChannelVarWithoutThrow =
+      createGetChannelVarWithoutThrow(callerChannel);
+
+    const ingressNumber =
+      (await getChannelVarWithoutThrow(ChannelVar.INGRESS_NUMBER))?.value || "";
+
+    const currentCallRef =
+      (await getChannelVarWithoutThrow(ChannelVar.CALL_REF))?.value ||
+      uuidv4();
+
+    if (isAppDestination(destination)) {
+      const appRef = getAppRefFromDestination(destination);
+
+      if (!appRef) {
+        throw new Error("app destination requires a valid appRef");
+      }
+
+      const callDirection =
+        (await getChannelVarWithoutThrow(ChannelVar.CALL_DIRECTION))?.value ||
+        "from-pstn";
+      const metadata =
+        (await getChannelVarWithoutThrow(ChannelVar.METADATA))?.value || "{}";
+
+      await Promise.all([
+        ari.channels.setChannelVar({
+          channelId,
+          variable: ChannelVar.APP_REF,
+          value: appRef
+        }),
+        ari.channels.setChannelVar({
+          channelId,
+          variable: ChannelVar.CALL_DIRECTION,
+          value: callDirection
+        }),
+        ari.channels.setChannelVar({
+          channelId,
+          variable: ChannelVar.INGRESS_NUMBER,
+          value: ingressNumber
+        }),
+        ari.channels.setChannelVar({
+          channelId,
+          variable: ChannelVar.METADATA,
+          value: metadata
+        }),
+        ari.channels.setChannelVar({
+          channelId,
+          variable: ChannelVar.CALL_REF,
+          value: currentCallRef
+        })
+      ]);
+
+      await ari.channels.continueInDialplan({
+        channelId,
+        context: CALL_CONTEXT.replace("-common", ""),
+        extension: "voice",
+        priority: 1
+      });
+
+      voiceClient.sendResponse({
+        dialResponse: {
+          status: DialStatus.TRYING
+        }
+      });
+
+      return;
+    }
 
     const bridge = await ari.bridges.create({
       type: "mixing"
@@ -41,20 +124,12 @@ function createDialHandler(ari: Client, voiceClient: VoiceClient) {
 
     await bridge.addChannel({ channel: channelId });
 
-    const callerChannel = await ari.channels.get({ channelId });
-    const getChannelVar = createGetChannelVar(callerChannel);
-
-    const ingressNumber = (await getChannelVar(ChannelVar.INGRESS_NUMBER))
-      .value;
-
-    const ref = uuidv4();
-
     await dialed.originate({
       app: STASIS_APP_NAME,
       endpoint: `PJSIP/${ASTERISK_TRUNK}/sip:${destination}@${ASTERISK_SYSTEM_DOMAIN}`,
       timeout,
       variables: {
-        "PJSIP_HEADER(add,X-Call-Ref)": ref,
+        "PJSIP_HEADER(add,X-Call-Ref)": currentCallRef,
         "PJSIP_HEADER(add,X-Dod-Number)": ingressNumber,
         "PJSIP_HEADER(add,X-Is-Api-Originated-Type)": "true"
       }

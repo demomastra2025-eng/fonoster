@@ -18,6 +18,7 @@
  * limitations under the License.
  */
 import {
+  CALL_CONTEXT,
   DialRecordDirection,
   DialStatus,
   STASIS_APP_NAME
@@ -26,7 +27,7 @@ import { Bridge, Client } from "ari-client";
 import * as chai from "chai";
 import { expect } from "chai";
 import chaiAsPromised from "chai-as-promised";
-import sinon, { createSandbox, match } from "sinon";
+import sinon, { createSandbox } from "sinon";
 import sinonChai from "sinon-chai";
 import { getAriStub, getCreateVoiceClient } from "./helper";
 import { mediaSessionRef } from "@fonoster/voice/test/helpers";
@@ -69,7 +70,7 @@ describe("@voice/handler/Dial", function () {
       endpoint: `PJSIP/${ASTERISK_TRUNK}/sip:${request.destination}@${ASTERISK_SYSTEM_DOMAIN}`,
       timeout: request.timeout,
       variables: {
-        "PJSIP_HEADER(add,X-Call-Ref)": match.string,
+        "PJSIP_HEADER(add,X-Call-Ref)": "value",
         "PJSIP_HEADER(add,X-Dod-Number)": "value",
         "PJSIP_HEADER(add,X-Is-Api-Originated-Type)": "true"
       }
@@ -90,6 +91,70 @@ describe("@voice/handler/Dial", function () {
       dialResponse: {
         status: DialStatus.TRYING
       }
+    });
+  });
+
+  it("should dial an app destination using the internal voice endpoint", async function () {
+    const ari = getAriStub(sandbox);
+    const createVoiceClient = getCreateVoiceClient(sandbox);
+
+    const getChannelVar = sandbox.stub();
+    getChannelVar.withArgs({ variable: "INGRESS_NUMBER" }).resolves({
+      value: "+18623964686"
+    });
+    getChannelVar.withArgs({ variable: "CALL_REF" }).resolves({
+      value: "existing-call-ref"
+    });
+    getChannelVar.withArgs({ variable: "CALL_DIRECTION" }).resolves({
+      value: "from-pstn"
+    });
+    getChannelVar.withArgs({ variable: "METADATA" }).resolves({
+      value: '{"source":"test"}'
+    });
+
+    ari.channels.get = sandbox.stub().resolves({
+      getChannelVar
+    });
+
+    const request = {
+      mediaSessionRef: "mediaSessionRef",
+      destination: "app:96fc259c-6bcd-4cbf-bb7d-d2c51f248934",
+      timeout: 45
+    };
+
+    await createDialHandler(ari, createVoiceClient())(request);
+
+    expect(ari.channels.setChannelVar).to.have.been.calledWith({
+      channelId: "mediaSessionRef",
+      variable: "APP_REF",
+      value: "96fc259c-6bcd-4cbf-bb7d-d2c51f248934"
+    });
+    expect(ari.channels.setChannelVar).to.have.been.calledWith({
+      channelId: "mediaSessionRef",
+      variable: "CALL_DIRECTION",
+      value: "from-pstn"
+    });
+    expect(ari.channels.setChannelVar).to.have.been.calledWith({
+      channelId: "mediaSessionRef",
+      variable: "INGRESS_NUMBER",
+      value: "+18623964686"
+    });
+    expect(ari.channels.setChannelVar).to.have.been.calledWith({
+      channelId: "mediaSessionRef",
+      variable: "METADATA",
+      value: '{"source":"test"}'
+    });
+    expect(ari.channels.setChannelVar).to.have.been.calledWith({
+      channelId: "mediaSessionRef",
+      variable: "CALL_REF",
+      value: "existing-call-ref"
+    });
+    expect(ari.channels.continueInDialplan).to.have.been.calledOnce;
+    expect(ari.channels.continueInDialplan).to.have.been.calledWith({
+      channelId: "mediaSessionRef",
+      context: CALL_CONTEXT.replace("-common", ""),
+      extension: "voice",
+      priority: 1
     });
   });
 

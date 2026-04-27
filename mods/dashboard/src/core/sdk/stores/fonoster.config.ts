@@ -17,9 +17,11 @@
  * limitations under the License.
  */
 
-const { origin, hostname, port } = new URL(
-  import.meta.env.DASHBOARD_API_URL || "https://api.fonoster.com"
-);
+const clientApiUrl = import.meta.env.DASHBOARD_API_URL || "https://api.fonoster.com";
+const { origin, hostname, port } = new URL(clientApiUrl);
+const serverEndpoint =
+  import.meta.env.DASHBOARD_SERVER_API_URL ||
+  `${hostname}${port ? `:${port}` : ""}`;
 
 export const FONOSTER_CLIENT_CONFIG = Object.freeze({
   url: origin,
@@ -28,7 +30,7 @@ export const FONOSTER_CLIENT_CONFIG = Object.freeze({
 });
 
 export const FONOSTER_SERVER_CONFIG = Object.freeze({
-  endpoint: `${hostname}${port ? `:${port}` : ""}`,
+  endpoint: serverEndpoint,
   accessKeyId: "",
   allowInsecure: Boolean(import.meta.env.DASHBOARD_ALLOW_INSECURE === "true"),
   accessToken: ""

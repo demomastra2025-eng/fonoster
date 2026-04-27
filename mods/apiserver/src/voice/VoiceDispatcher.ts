@@ -34,6 +34,8 @@ import {
   createStopSayHandler,
   createStreamGatherHandler,
   createStreamHandler,
+  closeStreamsForMediaSession,
+  createStopStreamHandler,
   createUnmuteHandler
 } from "./handlers";
 import { AriEvent as AE, ChannelVar, VoiceClient } from "./types";
@@ -92,11 +94,7 @@ class VoiceDispatcher {
     try {
       const vc = await createVoiceClient({ ari, event, channel });
 
-      // Connect to voice server (must await to ensure speechHandler is initialized)
-      await vc.connect();
-
-      voiceClients.set(channel.id, vc);
-
+      // Register handlers before connecting so early app verbs are not lost.
       vc.on(SC.ANSWER_REQUEST, createAnswerHandler(ari, vc).bind(this));
       vc.on(SC.HANGUP_REQUEST, createHangupHandler(ari, vc).bind(this));
       vc.on(SC.MUTE_REQUEST, createMuteHandler(ari, vc).bind(this));
@@ -118,7 +116,13 @@ class VoiceDispatcher {
       vc.on(SC.STOP_STREAM_GATHER_REQUEST, () => {
         vc.stopStreamGather();
       });
+      vc.on(SC.STOP_STREAM_REQUEST, createStopStreamHandler(vc).bind(this));
       vc.on(SC.START_STREAM_REQUEST, createStreamHandler(vc).bind(this));
+
+      // Connect to voice server after listeners are attached.
+      await vc.connect();
+
+      voiceClients.set(channel.id, vc);
     } catch (err) {
       logger.error("error handling stasis start", { error: err.message });
     }
@@ -130,6 +134,7 @@ class VoiceDispatcher {
     const voiceClient = voiceClients.get(channel.id);
 
     if (voiceClient) {
+      closeStreamsForMediaSession(voiceClient, voiceClient.config.mediaSessionRef);
       voiceClient.close();
       voiceClients.delete(channel.id);
     }

@@ -26,6 +26,7 @@ export * from "./createPlaybackControlHandler";
 export * from "./createRecordHandler";
 export * from "./createSayHandler";
 export * from "./createStreamGatherHandler";
+export * from "./createStopStreamHandler";
 export * from "./createUnmuteHandler";
 export * from "./dial/createDialHandler";
 export * from "./gather/createGatherHandler";

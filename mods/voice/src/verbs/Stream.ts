@@ -53,11 +53,33 @@ class StopStream extends Verb<StopStreamRequest> {
 
 class Stream {
   stream: StreamObj;
-  constructor() {
+  mediaSessionRef?: string;
+  streamRef?: string;
+  format?: StreamAudioFormat;
+
+  constructor(params?: {
+    mediaSessionRef?: string;
+    streamRef?: string;
+    format?: StreamAudioFormat;
+  }) {
     this.stream = new StreamObj();
+    this.mediaSessionRef = params?.mediaSessionRef;
+    this.streamRef = params?.streamRef;
+    this.format = params?.format;
+  }
+
+  setMetadata(params: {
+    mediaSessionRef?: string;
+    streamRef?: string;
+    format?: StreamAudioFormat;
+  }) {
+    this.mediaSessionRef = params.mediaSessionRef || this.mediaSessionRef;
+    this.streamRef = params.streamRef || this.streamRef;
+    this.format = params.format || this.format;
   }
 
   close() {
+    this.stream.emit("close");
     this.stream.removeAllListeners();
   }
 
@@ -69,7 +91,12 @@ class Stream {
   }
 
   write(payload: StreamPayload) {
-    this.stream.emit("payloadIn", payload);
+    this.stream.emit("payloadIn", {
+      ...payload,
+      mediaSessionRef: payload.mediaSessionRef || this.mediaSessionRef,
+      streamRef: payload.streamRef || this.streamRef,
+      format: payload.format || this.format
+    });
   }
 
   // Private API

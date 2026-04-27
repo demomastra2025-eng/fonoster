@@ -21,15 +21,26 @@ import { AriEvent } from "../../types";
 
 const awaitForPlaybackFinished = async (
   ari: Client,
-  playbackRef: string
-): Promise<void> => {
+  playbackRef: string,
+  timeoutMs = 4000
+): Promise<boolean> => {
   return new Promise((resolve) => {
+    const cleanup = () => {
+      clearTimeout(timer);
+      ari.removeListener(AriEvent.PLAYBACK_FINISHED, listener);
+    };
+
     const listener = (_: unknown, playback: { id: string }) => {
       if (playbackRef === playback.id) {
-        ari.removeListener(AriEvent.PLAYBACK_FINISHED, listener);
-        resolve();
+        cleanup();
+        resolve(true);
       }
     };
+
+    const timer = setTimeout(() => {
+      cleanup();
+      resolve(false);
+    }, timeoutMs);
 
     ari.on(AriEvent.PLAYBACK_FINISHED, listener);
   });

@@ -30,9 +30,11 @@ import { SpeechResult, StreamSpeech } from "../stt/types";
 type VoiceClient = {
   config: VoiceClientConfig;
   sendResponse: (command: VoiceIn) => void;
-  on: (type: StreamContent, callback: (data: VoiceIn) => void) => void;
+  on: (type: StreamContent, callback: (data: any) => void) => void;
+  off: (type: StreamContent, callback: (data: any) => void) => void;
   connect: () => Promise<void>;
   close: () => void;
+  writeAudio: (data: Uint8Array | Buffer) => void;
   synthesize: (text: string, options: SayOptions) => Promise<string>;
   transcribe: () => Promise<SpeechResult>;
   startSpeechGather: (

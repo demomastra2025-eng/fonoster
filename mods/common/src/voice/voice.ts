@@ -111,6 +111,7 @@ type VoiceIn = {
   recordResponse?: RecordResponse;
   dialResponse?: { status: DialStatus };
   startStreamResponse?: StartStreamResponse;
+  stopStreamResponse?: VerbResponse;
   streamPayload?: StreamPayload;
   streamGatherPayload?: StreamGatherPayload;
   startStreamGatherResponse?: VerbResponse;

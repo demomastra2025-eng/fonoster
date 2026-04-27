@@ -37,6 +37,7 @@ class VoiceClientImpl implements VoiceClient {
   transcriptionsStream: Stream;
   ari: Client;
   bridge: Bridge;
+  streamPayloadHandlers: Map<string, Map<(data: any) => void, (data: VoiceIn) => void>>;
 
   // Component handlers
   private authHandler: AuthorizationHandler;
@@ -63,6 +64,7 @@ class VoiceClientImpl implements VoiceClient {
     this._stt = stt;
     this.verbsStream = new Stream();
     this.transcriptionsStream = new Stream();
+    this.streamPayloadHandlers = new Map();
 
     // Initialize component handlers
     this.authHandler = new AuthorizationHandler({
@@ -128,14 +130,39 @@ class VoiceClientImpl implements VoiceClient {
     this.grpcHandler.sendResponse(response);
   }
 
-  on(type: string, callback: (data: VoiceIn) => void): void {
-    this.verbsStream.on(type.toString(), (data: VoiceIn) => {
+  on(type: string, callback: (data: any) => void): void {
+    const content = type.toString();
+    const wrapper = (data: VoiceIn) => {
       callback(data[type]);
-    });
+    };
+
+    this.verbsStream.on(content, wrapper);
+    const bucket = this.streamPayloadHandlers.get(content) || new Map();
+    bucket.set(callback, wrapper);
+    this.streamPayloadHandlers.set(content, bucket);
+  }
+
+  off(type: string, callback: (data: any) => void): void {
+    const content = type.toString();
+    const bucket = this.streamPayloadHandlers.get(content);
+    const wrapper = bucket?.get(callback);
+    if (!wrapper) {
+      return;
+    }
+
+    this.verbsStream.removeListener(content, wrapper);
+    bucket.delete(callback);
+    if (!bucket.size) {
+      this.streamPayloadHandlers.delete(content);
+    }
   }
 
   async synthesize(text: string, options: SayOptions): Promise<string> {
     return this.speechHandler.synthesize(text, options);
+  }
+
+  writeAudio(data: Uint8Array | Buffer): void {
+    this.speechHandler.writeAudio(data);
   }
 
   async stopSynthesis(): Promise<void> {

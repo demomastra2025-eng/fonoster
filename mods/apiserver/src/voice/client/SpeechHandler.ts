@@ -81,6 +81,17 @@ class SpeechHandler {
     }
   }
 
+  writeAudio(data: Uint8Array | Buffer): void {
+    try {
+      const buffer = Buffer.isBuffer(data) ? data : Buffer.from(data);
+      this.audioStream.write(buffer);
+    } catch (_error) {
+      logger.error("error writing audio output", {
+        mediaSessionRef: this.mediaSessionRef
+      });
+    }
+  }
+
   startSpeechGather(
     callback: (stream: { speech: string; responseTime: number }) => void
   ): void {
@@ -160,7 +171,7 @@ class SpeechHandler {
 
   // Placeholder for future implementation
   stopStreamGather(): void {
-    throw new Error("Method 'stopStreamGather' not implemented.");
+    // no-op for now: stream gather and stream start events are stateless in this layer
   }
 }
 
