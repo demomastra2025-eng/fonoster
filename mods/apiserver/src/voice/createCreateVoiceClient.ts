@@ -63,6 +63,12 @@ function createCreateVoiceClient(createContainer: CreateContainer) {
 
     const metadataStr =
       (await getChannelVar(ChannelVar.METADATA))?.value ?? "{}";
+    const metadata = JSON.parse(metadataStr);
+    const fonosterRecording = (await getChannelVar(ChannelVar.FONOSTER_RECORDING))
+      ?.value;
+    const onelinkAccountId = (await getChannelVar(ChannelVar.ONELINK_ACCOUNT_ID))
+      ?.value;
+    const onelinkMode = (await getChannelVar(ChannelVar.ONELINK_MODE))?.value;
 
     const config = {
       appRef,
@@ -75,11 +81,19 @@ function createCreateVoiceClient(createContainer: CreateContainer) {
       ingressNumber,
       sessionToken,
       callDirection: mapCallDirectionToEnum(callDirection),
-      metadata: JSON.parse(metadataStr)
+      metadata: {
+        ...metadata,
+        ...(fonosterRecording ? { fonosterRecording } : {}),
+        ...(onelinkAccountId ? { onelinkAccountId } : {}),
+        ...(onelinkMode ? { onelinkMode } : {})
+      }
     };
 
-    logger.verbose("creating voice client with config: ", {
+    logger.info("creating voice client with config: ", {
+      callRef,
+      mediaSessionRef,
       appRef,
+      endpoint,
       callerNumber,
       ingressNumber
     });

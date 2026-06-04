@@ -36,10 +36,16 @@ class GrpcClientHandler {
   private verbsStream: Stream;
   private grpcClient: GRPCClient;
   private voice: VoiceSessionStreamClient;
+  private onStreamClosed?: (reason: string) => void;
 
-  constructor(params: { config: VoiceClientConfig; verbsStream: Stream }) {
+  constructor(params: {
+    config: VoiceClientConfig;
+    verbsStream: Stream;
+    onStreamClosed?: (reason: string) => void;
+  }) {
     this.config = params.config;
     this.verbsStream = params.verbsStream;
+    this.onStreamClosed = params.onStreamClosed;
   }
 
   async setupGrpcClient(): Promise<void> {
@@ -68,9 +74,20 @@ class GrpcClientHandler {
     this.voice.on(StreamEvent.ERROR, (error: GrpcError) => {
       if (error.code === grpc.status.UNAVAILABLE) {
         logger.error(`voice server not available at "${this.config.endpoint}"`);
+        this.onStreamClosed?.("grpc_unavailable");
         return;
       }
       logger.error(`grpc stream error: ${error.message}`);
+      this.onStreamClosed?.("grpc_stream_error");
+    });
+
+    this.voice.on(StreamEvent.END, () => {
+      logger.verbose("voice application stream ended", {
+        mediaSessionRef: this.config.mediaSessionRef,
+        callRef: this.config.callRef,
+        endpoint: this.config.endpoint
+      });
+      this.onStreamClosed?.("grpc_stream_end");
     });
   }
 
@@ -92,6 +109,39 @@ class GrpcClientHandler {
       this.grpcClient.close();
     } catch (e) {
       // Ignore errors on close
+    }
+  }
+
+  sendTerminalHangup(
+    reason = "caller_hangup",
+    source = "unknown",
+    hangupCause?: string
+  ): void {
+    try {
+      logger.verbose("sending terminal hangup to voice application", {
+        mediaSessionRef: this.config.mediaSessionRef,
+        callRef: this.config.callRef,
+        reason,
+        source,
+        hangupCause
+      });
+      this.voice.write({
+        hangupResponse: {
+          mediaSessionRef: this.config.mediaSessionRef,
+          reason,
+          source,
+          hangupCause
+        }
+      });
+    } catch (error) {
+      logger.warn("failed to send terminal hangup to voice application", {
+        mediaSessionRef: this.config.mediaSessionRef,
+        callRef: this.config.callRef,
+        reason,
+        source,
+        hangupCause,
+        error: error instanceof Error ? error.message : String(error)
+      });
     }
   }
 }

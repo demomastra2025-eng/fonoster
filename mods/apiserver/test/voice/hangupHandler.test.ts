@@ -37,23 +37,51 @@ describe("@voice/handler/Hangup", function () {
 
   it("should handle a Hangup command", async function () {
     // Arrange
+    const clock = sandbox.useFakeTimers();
     const ari = getAriStub(sandbox);
-
     const createVoiceClient = getCreateVoiceClient(sandbox);
-
+    const voiceClient = createVoiceClient();
     const hangupRequest = {
       mediaSessionRef: channelId
     };
 
     // Act
-    await createHangupHandler(ari, createVoiceClient())(hangupRequest);
-
-    // Wait for 3 seconds to allow the hangup to complete
-    await new Promise((resolve) => setTimeout(resolve, 4000));
+    await createHangupHandler(ari, voiceClient)(hangupRequest);
+    await clock.tickAsync(2000);
 
     // Assert
-    expect(createVoiceClient().close).to.have.been.calledOnce;
+    expect(voiceClient.close).to.have.been.calledOnce;
+    expect(voiceClient.sendResponse).to.have.been.calledOnce;
     expect(ari.channels.hangup).to.have.been.calledOnce;
     expect(ari.channels.hangup).to.have.been.calledWith({ channelId });
-  }).timeout(5000);
+  });
+
+  it("should not create an unhandled rejection when hangup races with channel close", async function () {
+    // Arrange
+    const clock = sandbox.useFakeTimers();
+    const ari = getAriStub(sandbox);
+    const createVoiceClient = getCreateVoiceClient(sandbox);
+    const voiceClient = createVoiceClient();
+    const unhandledRejection = sandbox.stub();
+    const hangupRequest = {
+      mediaSessionRef: channelId
+    };
+
+    ari.channels.hangup = sandbox
+      .stub()
+      .rejects(new Error('{\n  "message": "Channel not found"\n}'));
+    process.once("unhandledRejection", unhandledRejection);
+
+    // Act
+    await createHangupHandler(ari, voiceClient)(hangupRequest);
+    await clock.tickAsync(2000);
+    await Promise.resolve();
+    process.removeListener("unhandledRejection", unhandledRejection);
+
+    // Assert
+    expect(ari.channels.hangup).to.have.been.calledOnce;
+    expect(voiceClient.sendResponse).to.have.been.calledOnce;
+    expect(voiceClient.close).to.have.been.calledOnce;
+    expect(unhandledRejection).not.to.have.been.called;
+  });
 });

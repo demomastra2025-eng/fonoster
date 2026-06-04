@@ -66,9 +66,12 @@ function getAriStub(sandbox: SinonSandbox) {
 function getCreateVoiceClient(sandbox: SinonSandbox) {
   return sandbox.stub().returns({
     config: {
-      sessionId: "channelId"
+      sessionId: "channelId",
+      mediaSessionRef: "channelId",
+      callRef: "callRef"
     },
     close: sandbox.stub(),
+    closeWithTerminal: sandbox.stub(),
     sendResponse: sandbox.stub(),
     startSpeechGather: sandbox.stub(),
     startDtmfGather: sandbox.stub()

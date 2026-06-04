@@ -28,8 +28,28 @@ import { AuthorizationHandler } from "./AuthorizationHandler";
 import { ExternalMediaHandler } from "./ExternalMediaHandler";
 import { GrpcClientHandler } from "./GrpcClientHandler";
 import { SpeechHandler } from "./SpeechHandler";
+import { closeStreamsForMediaSession } from "../handlers";
 
 const logger = getLogger({ service: "apiserver", filePath: __filename });
+
+function getTerminalCloseFromLocalStream(reason: string): {
+  reason: string;
+  source: string;
+} {
+  switch (reason) {
+    case "audio_stream_closed":
+      return { reason: "media_socket_closed", source: "media_socket_close" };
+    case "audio_stream_closed_by_peer":
+      return {
+        reason: "media_socket_closed_by_peer",
+        source: "media_socket_peer_close"
+      };
+    case "audio_stream_error":
+      return { reason: "media_socket_error", source: "media_socket_error" };
+    default:
+      return { reason: reason || "local_stream_closed", source: "local_stream" };
+  }
+}
 
 class VoiceClientImpl implements VoiceClient {
   config: VoiceClientConfig;
@@ -37,7 +57,10 @@ class VoiceClientImpl implements VoiceClient {
   transcriptionsStream: Stream;
   ari: Client;
   bridge: Bridge;
-  streamPayloadHandlers: Map<string, Map<(data: any) => void, (data: VoiceIn) => void>>;
+  streamPayloadHandlers: Map<
+    string,
+    Map<(data: any) => void | Promise<void>, (data: VoiceIn) => void>
+  >;
 
   // Component handlers
   private authHandler: AuthorizationHandler;
@@ -45,6 +68,8 @@ class VoiceClientImpl implements VoiceClient {
   private externalMediaHandler: ExternalMediaHandler;
   private grpcHandler: GrpcClientHandler;
   private speechHandler: SpeechHandler;
+  private closed = false;
+  private terminalSent = false;
 
   // Store the speech services for initialization
   private _tts: TextToSpeech;
@@ -74,7 +99,8 @@ class VoiceClientImpl implements VoiceClient {
 
     this.audioSocketHandler = new AudioSocketHandler({
       transcriptionsStream: this.transcriptionsStream,
-      config: this.config
+      config: this.config,
+      onStreamClosed: (reason) => this.handleLocalStreamClosed(reason, true)
     });
 
     this.externalMediaHandler = new ExternalMediaHandler({
@@ -84,8 +110,26 @@ class VoiceClientImpl implements VoiceClient {
 
     this.grpcHandler = new GrpcClientHandler({
       config: this.config,
-      verbsStream: this.verbsStream
+      verbsStream: this.verbsStream,
+      onStreamClosed: (reason) => this.handleLocalStreamClosed(reason, false)
     });
+  }
+
+  private handleLocalStreamClosed(reason: string, notifyApplication: boolean) {
+    logger.verbose("voice client local stream close observed", {
+      mediaSessionRef: this.config.mediaSessionRef,
+      callRef: this.config.callRef,
+      reason,
+      notifyApplication
+    });
+
+    if (notifyApplication) {
+      const terminalClose = getTerminalCloseFromLocalStream(reason);
+      this.closeWithTerminal(terminalClose.reason, terminalClose.source);
+      return;
+    }
+
+    this.close(reason || "voice_application_stream_closed");
   }
 
   async connect() {
@@ -130,10 +174,25 @@ class VoiceClientImpl implements VoiceClient {
     this.grpcHandler.sendResponse(response);
   }
 
-  on(type: string, callback: (data: any) => void): void {
+  on(type: string, callback: (data: any) => void | Promise<void>): void {
     const content = type.toString();
     const wrapper = (data: VoiceIn) => {
-      callback(data[type]);
+      try {
+        const result = callback(data[type]);
+        if (result && typeof result.catch === "function") {
+          result.catch((error) => {
+            logger.error("voice verb handler failed", {
+              type,
+              message: error instanceof Error ? error.message : String(error)
+            });
+          });
+        }
+      } catch (error) {
+        logger.error("voice verb handler failed", {
+          type,
+          message: error instanceof Error ? error.message : String(error)
+        });
+      }
     };
 
     this.verbsStream.on(content, wrapper);
@@ -142,7 +201,7 @@ class VoiceClientImpl implements VoiceClient {
     this.streamPayloadHandlers.set(content, bucket);
   }
 
-  off(type: string, callback: (data: any) => void): void {
+  off(type: string, callback: (data: any) => void | Promise<void>): void {
     const content = type.toString();
     const bucket = this.streamPayloadHandlers.get(content);
     const wrapper = bucket?.get(callback);
@@ -210,9 +269,28 @@ class VoiceClientImpl implements VoiceClient {
     return this.transcriptionsStream;
   }
 
-  close(): void {
+  close(reason = "voice_client_closed"): void {
+    if (this.closed) {
+      return;
+    }
+
+    this.closed = true;
+    closeStreamsForMediaSession(this, this.config.mediaSessionRef);
     this.grpcHandler.close();
     this.audioSocketHandler.close();
+    this.externalMediaHandler.close(reason);
+  }
+
+  closeWithTerminal(
+    reason = "caller_hangup",
+    terminalSource = "unknown",
+    hangupCause?: string
+  ): void {
+    if (!this.terminalSent) {
+      this.terminalSent = true;
+      this.grpcHandler.sendTerminalHangup(reason, terminalSource, hangupCause);
+    }
+    this.close(reason);
   }
 
   get tts(): TextToSpeech {

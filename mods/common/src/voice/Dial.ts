@@ -38,6 +38,7 @@ enum DialStatus {
 type DialOptions = {
   timeout?: number;
   recordDirection?: DialRecordDirection;
+  metadata?: Record<string, unknown>;
 };
 
 type DialRequest = VerbRequest &

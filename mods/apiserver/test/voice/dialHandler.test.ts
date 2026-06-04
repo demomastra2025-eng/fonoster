@@ -88,7 +88,8 @@ describe("@voice/handler/Dial", function () {
       AriEvent.DIAL
     );
     expect(createVoiceClient().sendResponse).to.have.been.calledWith({
-      dialResponse: {
+      dialStatus: {
+        mediaSessionRef: "mediaSessionRef",
         status: DialStatus.TRYING
       }
     });
@@ -195,7 +196,8 @@ describe("@voice/handler/Dial", function () {
     // Assert
     expect(voiceClient.sendResponse).to.have.been.calledOnce;
     expect(voiceClient.sendResponse).to.have.been.calledWith({
-      dialResponse: {
+      dialStatus: {
+        mediaSessionRef: undefined,
         status: DialStatus.FAILED
       }
     });
@@ -219,7 +221,8 @@ describe("@voice/handler/Dial", function () {
     // Assert
     expect(voiceClient.sendResponse).to.have.been.calledOnce;
     expect(voiceClient.sendResponse).to.have.been.calledWith({
-      dialResponse: {
+      dialStatus: {
+        mediaSessionRef: undefined,
         status: DialStatus.PROGRESS
       }
     });

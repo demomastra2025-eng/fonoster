@@ -19,7 +19,10 @@
 import { VoiceClient } from "../voice/types";
 import { mapDialStatus } from "./mapDialStatus";
 
-function createHandleDialEventsWithVoiceClient(voiceClient: VoiceClient) {
+function createHandleDialEventsWithVoiceClient(
+  voiceClient: VoiceClient,
+  mediaSessionRef?: string
+) {
   return async function handleDialEventsWithVoiceClient(event: {
     dialstatus: string;
   }) {
@@ -27,7 +30,8 @@ function createHandleDialEventsWithVoiceClient(voiceClient: VoiceClient) {
     if (!mappedStatus) return; // Ignore the event if status is not mapped
 
     voiceClient.sendResponse({
-      dialResponse: {
+      dialStatus: {
+        mediaSessionRef,
         status: mappedStatus
       }
     });

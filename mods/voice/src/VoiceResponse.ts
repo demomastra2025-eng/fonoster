@@ -18,6 +18,7 @@
  */
 import {
   DialOptions,
+  DialStatus,
   GatherOptions,
   GatherResponse,
   GatherSource,
@@ -320,9 +321,13 @@ class VoiceResponse {
     });
 
     this.voice.on(StreamEvent.DATA, (result) => {
-      if (result.dialResponse) {
-        stream.emit(result.dialResponse.status);
-      }
+      const dialStatus = result.dialStatus;
+      const status = (
+        dialStatus && typeof dialStatus === "object"
+          ? dialStatus.status
+          : dialStatus ?? result.dialResponse?.status
+      ) as DialStatus | undefined;
+      if (status) stream.emit(status);
     });
 
     return stream;

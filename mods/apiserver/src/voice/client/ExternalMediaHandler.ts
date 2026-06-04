@@ -18,7 +18,7 @@
  */
 import { VoiceClientConfig } from "@fonoster/common";
 import { getLogger } from "@fonoster/logger";
-import { Bridge, Client } from "ari-client";
+import { Bridge, Channel, Client } from "ari-client";
 import { AriEvent } from "../types";
 import { createExternalMediaConfig } from "../utils/createExternalMediaConfig";
 
@@ -27,7 +27,9 @@ const logger = getLogger({ service: "apiserver", filePath: __filename });
 class ExternalMediaHandler {
   private ari: Client;
   private bridge: Bridge;
+  private externalMediaChannel: Channel;
   private config: VoiceClientConfig;
+  private closed = false;
 
   constructor(params: { ari: Client; config: VoiceClientConfig }) {
     this.ari = params.ari;
@@ -37,6 +39,7 @@ class ExternalMediaHandler {
   async setupExternalMedia(port: number): Promise<void> {
     const bridge = this.ari.Bridge();
     const channel = this.ari.Channel();
+    this.externalMediaChannel = channel;
 
     await bridge.create({ type: "mixing" });
 
@@ -46,14 +49,29 @@ class ExternalMediaHandler {
       bridgeId: bridge.id
     });
 
-    channel.externalMedia(createExternalMediaConfig(port));
-
     channel.once(AriEvent.STASIS_START, async (_, channel) => {
-      bridge.addChannel({ channel: [this.config.mediaSessionRef, channel.id] });
-      logger.verbose("added channel to bridge", {
-        mediaSessionRef: this.config.mediaSessionRef,
-        channelId: channel.id
-      });
+      try {
+        await bridge.addChannel({
+          channel: [this.config.mediaSessionRef, channel.id]
+        });
+        logger.verbose("added channel to bridge", {
+          mediaSessionRef: this.config.mediaSessionRef,
+          channelId: channel.id
+        });
+      } catch (e) {
+        logger.error("failed to add external media channel to bridge", {
+          mediaSessionRef: this.config.mediaSessionRef,
+          channelId: channel.id,
+          bridgeId: bridge.id,
+          message: e instanceof Error ? e.message : String(e)
+        });
+
+        try {
+          await channel.hangup();
+        } catch {
+          // We can only try
+        }
+      }
     });
 
     channel.once("ChannelLeftBridge", async () => {
@@ -69,11 +87,62 @@ class ExternalMediaHandler {
       }
     });
 
+    await channel.externalMedia(createExternalMediaConfig(port));
+
     this.bridge = bridge;
   }
 
   getBridge(): Bridge {
     return this.bridge;
+  }
+
+  close(reason = "media_session_closed"): void {
+    if (this.closed) {
+      return;
+    }
+
+    this.closed = true;
+
+    logger.verbose("closing external media resources", {
+      mediaSessionRef: this.config.mediaSessionRef,
+      bridgeId: this.bridge?.id,
+      externalMediaChannelId: this.externalMediaChannel?.id,
+      reason
+    });
+
+    void (async () => {
+      try {
+        await this.ari.channels.hangup({ channelId: this.config.mediaSessionRef });
+      } catch (e) {
+        logger.verbose("primary media channel already closed or hangup skipped", {
+          mediaSessionRef: this.config.mediaSessionRef,
+          reason,
+          message: e instanceof Error ? e.message : String(e)
+        });
+      }
+
+      try {
+        await this.externalMediaChannel?.hangup();
+      } catch (e) {
+        logger.verbose("external media channel already closed or hangup skipped", {
+          mediaSessionRef: this.config.mediaSessionRef,
+          externalMediaChannelId: this.externalMediaChannel?.id,
+          reason,
+          message: e instanceof Error ? e.message : String(e)
+        });
+      }
+
+      try {
+        await this.bridge?.destroy();
+      } catch (e) {
+        logger.verbose("external media bridge already destroyed or destroy skipped", {
+          mediaSessionRef: this.config.mediaSessionRef,
+          bridgeId: this.bridge?.id,
+          reason,
+          message: e instanceof Error ? e.message : String(e)
+        });
+      }
+    })();
   }
 }
 

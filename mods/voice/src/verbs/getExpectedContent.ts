@@ -20,6 +20,8 @@ import { toCamelCase } from "@fonoster/common";
 
 function getExpectedContent(name: string) {
   switch (name) {
+    case "Dial":
+      return "dialStatus";
     case "StartStreamGather":
       return "startStreamGatherResponse";
     case "StartStream":

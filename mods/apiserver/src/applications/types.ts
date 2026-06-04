@@ -46,6 +46,14 @@ type ApplicationData = {
   };
 };
 
-type TestTokenConfiguration = Omit<CreateTestTokenResponse, "token">;
+type TestTokenConfiguration = Omit<CreateTestTokenResponse, "token"> & {
+  ref?: string;
+  domainRef?: string;
+  aor?: string;
+  aorLink?: string;
+  maxContacts?: number;
+  allowedMethods?: string[];
+  privacy?: string;
+};
 
 export { ApplicationData, TestTokenConfiguration };

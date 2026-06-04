@@ -22,7 +22,14 @@ import { Channel, Client, Dial, StasisStart } from "ari-client";
 import { NatsConnection } from "nats";
 import { createHandleDialEventsWithNats } from "../utils";
 import {
+  completeAppHandoff,
+  getAppHandoff,
+  isAppHandoffParent,
+  isRecentlyCompletedAppHandoffRef
+} from "./handlers/dial/appHandoffRegistry";
+import {
   createAnswerHandler,
+  startEarlyRingbackIfEnabled,
   createDialHandler,
   createGatherHandler,
   createHangupHandler,
@@ -39,6 +46,7 @@ import {
   createUnmuteHandler
 } from "./handlers";
 import { AriEvent as AE, ChannelVar, VoiceClient } from "./types";
+import { notifyRecordingReady } from "./recordingReadyNotifier";
 import { createGetChannelVarWithoutThrow } from "./utils";
 
 const logger = getLogger({ service: "apiserver", filePath: __filename });
@@ -91,8 +99,53 @@ class VoiceDispatcher {
       return;
     }
 
+    const callRef = (await getChannelVar(ChannelVar.CALL_REF))?.value;
+    const metadataStr = (await getChannelVar(ChannelVar.METADATA))?.value || "{}";
+    let metadata: Record<string, unknown> = {};
+
+    try {
+      metadata = JSON.parse(metadataStr);
+    } catch {
+      metadata = {};
+    }
+
+    const bridgeCallRef =
+      typeof metadata.bridge_call_ref === "string"
+        ? metadata.bridge_call_ref
+        : typeof metadata.bridgeCallRef === "string"
+          ? metadata.bridgeCallRef
+          : undefined;
+
+    if (
+      isRecentlyCompletedAppHandoffRef(channel.id) ||
+      isRecentlyCompletedAppHandoffRef(callRef) ||
+      isRecentlyCompletedAppHandoffRef(bridgeCallRef)
+    ) {
+      logger.warn("ignoring late app handoff runtime re-entry", {
+        mediaSessionRef: channel.id,
+        callRef,
+        bridgeCallRef,
+        appRef
+      });
+
+      try {
+        await channel.hangup();
+      } catch (err) {
+        logger.warn("failed to hangup ignored late app handoff channel", {
+          mediaSessionRef: channel.id,
+          callRef,
+          bridgeCallRef,
+          error: err instanceof Error ? err.message : String(err)
+        });
+      }
+
+      return;
+    }
+
     try {
       const vc = await createVoiceClient({ ari, event, channel });
+
+      await startEarlyRingbackIfEnabled(ari, vc, channel.id);
 
       // Register handlers before connecting so early app verbs are not lost.
       vc.on(SC.ANSWER_REQUEST, createAnswerHandler(ari, vc).bind(this));
@@ -132,11 +185,40 @@ class VoiceDispatcher {
     const { voiceClients } = this;
 
     const voiceClient = voiceClients.get(channel.id);
+    const appHandoff = getAppHandoff(channel.id);
+
+    if (
+      voiceClient &&
+      appHandoff &&
+      isAppHandoffParent(channel.id, voiceClient)
+    ) {
+      voiceClients.delete(channel.id);
+      logger.verbose("preserving parent voice client during app handoff", {
+        mediaSessionRef: channel.id,
+        callRef: appHandoff.callRef,
+        appRef: appHandoff.appRef
+      });
+      return;
+    }
 
     if (voiceClient) {
+      const voiceClientConfig = voiceClient.config;
+      const hangupCause =
+        (channel as unknown as { cause?: string; hangupCause?: string }).cause ||
+        (channel as unknown as { cause?: string; hangupCause?: string }).hangupCause;
+
       closeStreamsForMediaSession(voiceClient, voiceClient.config.mediaSessionRef);
-      voiceClient.close();
+      voiceClient.closeWithTerminal(
+        "ari_stasis_end",
+        "ari_channel_end",
+        hangupCause
+      );
       voiceClients.delete(channel.id);
+      void notifyRecordingReady(voiceClientConfig);
+    }
+
+    if (appHandoff) {
+      completeAppHandoff(channel.id);
     }
   }
 

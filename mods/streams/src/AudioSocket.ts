@@ -22,8 +22,14 @@ import { Readable } from "stream";
 import { getLogger } from "@fonoster/logger";
 import { AudioSocketError } from "./AudioSocketError";
 import { AudioStream } from "./AudioStream";
-import { nextMessage } from "./nextMessage";
-import { EventType, MessageType, StreamRequest } from "./types";
+import { Message } from "./Message";
+import {
+  EventType,
+  MAXIMUM_MESSAGE_LENGTH,
+  MessageType,
+  MINIMUM_MESSAGE_LENGTH,
+  StreamRequest
+} from "./types";
 
 const logger = getLogger({ service: "streams", filePath: __filename });
 
@@ -82,17 +88,31 @@ class AudioSocket {
 
     const asStream = new Readable({ read() {} });
     const audioStream = new AudioStream(asStream, socket);
+    const parserState = {
+      buffer: Buffer.alloc(0)
+    };
 
     this.audioStream = audioStream;
 
     socket.on(EventType.DATA, (data) =>
-      this.handleData(data, asStream, audioStream)
+      this.handleData(data, asStream, audioStream, parserState)
     );
     socket.on(EventType.END, () => asStream.emit(EventType.END));
     socket.on(EventType.ERROR, (err) => {
-      if ("code" in err && err.code === "ERR_STREAM_WRITE_AFTER_END") {
+      if (
+        "code" in err &&
+        ["ECONNRESET", "EPIPE", "ERR_STREAM_WRITE_AFTER_END"].includes(
+          String(err.code)
+        )
+      ) {
+        logger.verbose("socket closed by peer", {
+          code: err.code,
+          message: err.message
+        });
+        asStream.emit(EventType.ERROR, err);
         return;
       }
+
       logger.error("socket error:", err);
       asStream.emit(EventType.ERROR, err);
     });
@@ -101,42 +121,69 @@ class AudioSocket {
   private async handleData(
     data: Buffer,
     asStream: Readable,
-    audioStream: AudioStream
+    audioStream: AudioStream,
+    parserState: { buffer: Buffer }
   ) {
-    const stream = new Readable({ read() {} });
-    stream.push(data);
-    stream.push(null); // End of the stream
-
     try {
-      const message = await nextMessage(stream);
+      parserState.buffer = parserState.buffer.length
+        ? Buffer.concat([parserState.buffer, data])
+        : data;
 
-      switch (message.getKind()) {
-        case MessageType.ID:
-          if (this.connectionHandler) {
-            this.connectionHandler({ ref: message.getId() }, audioStream);
-          } else {
-            logger.warn("no connection handler set");
-          }
-          break;
-        case MessageType.SLIN:
-        case MessageType.SILENCE:
-          asStream.emit(EventType.DATA, message.getPayload());
-          break;
-        case MessageType.HANGUP:
-          asStream.emit(EventType.END);
-          break;
-        case MessageType.ERROR:
-          asStream.emit(
-            EventType.ERROR,
-            new AudioSocketError(message.getErrorCode())
-          );
-          break;
-        default:
-          logger.warn("unknown message type");
-          break;
+      while (parserState.buffer.length >= MINIMUM_MESSAGE_LENGTH) {
+        const payloadLen = parserState.buffer.readUInt16BE(1);
+
+        if (payloadLen > MAXIMUM_MESSAGE_LENGTH) {
+          throw new Error(`AudioSocket message too large (${payloadLen})`);
+        }
+
+        const messageLen = MINIMUM_MESSAGE_LENGTH + payloadLen;
+        if (parserState.buffer.length < messageLen) {
+          return;
+        }
+
+        const message = new Message(parserState.buffer.subarray(0, messageLen));
+        parserState.buffer = parserState.buffer.subarray(messageLen);
+        this.handleMessage(message, asStream, audioStream);
       }
     } catch (err) {
       logger.error("error processing message:", err);
+      parserState.buffer = Buffer.alloc(0);
+      asStream.emit(
+        EventType.ERROR,
+        err instanceof Error ? err : new Error(String(err))
+      );
+    }
+  }
+
+  private handleMessage(
+    message: Message,
+    asStream: Readable,
+    audioStream: AudioStream
+  ) {
+    switch (message.getKind()) {
+      case MessageType.ID:
+        if (this.connectionHandler) {
+          this.connectionHandler({ ref: message.getId() }, audioStream);
+        } else {
+          logger.warn("no connection handler set");
+        }
+        break;
+      case MessageType.SLIN:
+      case MessageType.SILENCE:
+        asStream.emit(EventType.DATA, message.getPayload());
+        break;
+      case MessageType.HANGUP:
+        asStream.emit(EventType.END);
+        break;
+      case MessageType.ERROR:
+        asStream.emit(
+          EventType.ERROR,
+          new AudioSocketError(message.getErrorCode())
+        );
+        break;
+      default:
+        logger.warn("unknown message type");
+        break;
     }
   }
 

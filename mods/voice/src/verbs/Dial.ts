@@ -39,6 +39,9 @@ class Dial extends Verb<DialRequest> {
         .nativeEnum(DialRecordDirection, {
           message: "Invalid record direction."
         })
+        .optional(),
+      metadata: z
+        .record(z.string(), z.unknown())
         .optional()
     });
   }

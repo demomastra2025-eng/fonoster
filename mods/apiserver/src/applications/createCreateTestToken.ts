@@ -50,16 +50,19 @@ function createCreateTestToken(config: TestTokenConfiguration) {
 
     // Build payload
     const payload = {
-      ref: uuidv4(),
+      ref: config.ref || uuidv4(),
       domain: config.domain,
+      domainRef: config.domainRef,
       displayName: config.displayName,
       signalingServer: config.signalingServer,
       targetAor: config.targetAor,
       username: config.username,
       accessKeyId,
-      aorLink: config.targetAor,
-      privacy: "NONE",
-      allowedMethods: ["INVITE"]
+      aor: config.aor || config.targetAor,
+      aorLink: config.aorLink || config.targetAor,
+      maxContacts: config.maxContacts,
+      privacy: config.privacy || "NONE",
+      allowedMethods: config.allowedMethods || ["INVITE"]
     };
 
     // Sign JWT

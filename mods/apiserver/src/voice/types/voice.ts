@@ -33,7 +33,12 @@ type VoiceClient = {
   on: (type: StreamContent, callback: (data: any) => void) => void;
   off: (type: StreamContent, callback: (data: any) => void) => void;
   connect: () => Promise<void>;
-  close: () => void;
+  close: (reason?: string) => void;
+  closeWithTerminal: (
+    reason?: string,
+    terminalSource?: string,
+    hangupCause?: string
+  ) => void;
   writeAudio: (data: Uint8Array | Buffer) => void;
   synthesize: (text: string, options: SayOptions) => Promise<string>;
   transcribe: () => Promise<SpeechResult>;

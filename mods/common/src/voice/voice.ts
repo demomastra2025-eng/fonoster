@@ -68,6 +68,7 @@ enum StreamContent {
   RECORD_RESPONSE = "recordResponse",
   DIAL_REQUEST = "dialRequest",
   DIAL_RESPONSE = "dialResponse",
+  DIAL_STATUS = "dialStatus",
   START_STREAM_REQUEST = "startStreamRequest",
   START_STREAM_RESPONSE = "startStreamResponse",
   STOP_STREAM_REQUEST = "stopStreamRequest",
@@ -109,6 +110,31 @@ type VoiceIn = {
   gatherResponse?: GatherResponse;
   sayResponse?: VerbResponse;
   recordResponse?: RecordResponse;
+  dialStatus?: {
+    mediaSessionRef?: string;
+    status: DialStatus;
+    runtimeCallRef?: string;
+    childCallRef?: string;
+    appRef?: string;
+    streamRef?: string;
+    closeSource?: string;
+    sawAudioIn?: boolean;
+    sawAudioOut?: boolean;
+    firstAudioInAt?: string;
+    firstAudioOutAt?: string;
+    firstAudioInBytes?: number;
+    firstAudioOutBytes?: number;
+    audioInBytesTotal?: number;
+    audioOutBytesTotal?: number;
+    startStreamResponseAt?: string;
+    firstAudioInDeltaMs?: number;
+    firstAudioOutDeltaMs?: number;
+    cancelDeltaMs?: number;
+    cancelAfterFirstAudioInDeltaMs?: number;
+    cancelAfterFirstAudioOutDeltaMs?: number;
+    cancelAt?: string;
+    closeReason?: string;
+  };
   dialResponse?: { status: DialStatus };
   startStreamResponse?: StartStreamResponse;
   stopStreamResponse?: VerbResponse;

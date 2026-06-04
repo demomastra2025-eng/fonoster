@@ -19,12 +19,52 @@
 import { TestTokenConfiguration } from "../applications/types";
 import { APISERVER_SIGNALING_SERVER } from "../envs";
 
+function optionalNumber(value: string | undefined) {
+  if (value === undefined || value === null || value === "") {
+    return undefined;
+  }
+
+  const parsed = Number(value);
+
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+function parseAllowedMethods(value: string | undefined) {
+  if (!value) {
+    return ["INVITE"];
+  }
+
+  return value
+    .split(",")
+    .map((method) => method.trim().toUpperCase())
+    .filter(Boolean);
+}
+
 const testTokenConfig = {
-  username: "internal",
-  domain: "internal",
-  displayName: "Test Call Agent",
-  targetAor: "sip:voice@default",
-  signalingServer: APISERVER_SIGNALING_SERVER
+  ref: process.env.APISERVER_TEST_TOKEN_AGENT_REF,
+  domainRef: process.env.APISERVER_TEST_TOKEN_DOMAIN_REF,
+  username: process.env.APISERVER_TEST_TOKEN_USERNAME || "internal",
+  domain: process.env.APISERVER_TEST_TOKEN_DOMAIN || "internal",
+  displayName:
+    process.env.APISERVER_TEST_TOKEN_DISPLAY_NAME || "Test Call Agent",
+  targetAor:
+    process.env.APISERVER_TEST_TOKEN_TARGET_AOR || "sip:voice@default",
+  signalingServer:
+    process.env.APISERVER_TEST_TOKEN_SIGNALING_SERVER ||
+    APISERVER_SIGNALING_SERVER,
+  aor:
+    process.env.APISERVER_TEST_TOKEN_AOR ||
+    process.env.APISERVER_TEST_TOKEN_TARGET_AOR ||
+    "sip:voice@default",
+  aorLink:
+    process.env.APISERVER_TEST_TOKEN_AOR_LINK ||
+    process.env.APISERVER_TEST_TOKEN_TARGET_AOR ||
+    "sip:voice@default",
+  maxContacts: optionalNumber(process.env.APISERVER_TEST_TOKEN_MAX_CONTACTS),
+  allowedMethods: parseAllowedMethods(
+    process.env.APISERVER_TEST_TOKEN_ALLOWED_METHODS
+  ),
+  privacy: process.env.APISERVER_TEST_TOKEN_PRIVACY || "NONE"
 } as TestTokenConfiguration;
 
 export { testTokenConfig };

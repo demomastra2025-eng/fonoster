@@ -27,6 +27,9 @@ type VerbRequest = {
 
 type VerbResponse = {
   mediaSessionRef: string;
+  reason?: string;
+  source?: string;
+  hangupCause?: string;
 };
 
 export { VerbRequest, VerbResponse, VoiceRequest };

@@ -17,11 +17,13 @@
  * limitations under the License.
  */
 import * as chai from "chai";
+import net from "net";
+import { Readable } from "stream";
 import { expect } from "chai";
 import chaiAsPromised from "chai-as-promised";
 import { createSandbox, match } from "sinon";
 import sinonChai from "sinon-chai";
-import { AudioSocket } from "../src";
+import { AudioSocket, AudioStream, EventType } from "../src";
 
 chai.use(chaiAsPromised);
 chai.use(sinonChai);
@@ -80,5 +82,29 @@ describe("@streams/AudioSocket", function () {
     // Assert
     expect(listenStub).to.have.been.calledOnce;
     expect(listenStub).to.have.been.calledWith(8080, "127.0.0.1", match.func);
+  });
+
+  it("should emit stream errors when parsing fails", async function () {
+    // Arrange
+    const audioSocket = new AudioSocket();
+    const stream = new Readable({ read() {} });
+    const socket = new net.Socket();
+    const audioStream = new AudioStream(stream, socket);
+    const emitStub = sandbox.stub(stream, "emit");
+    audioSocket.onConnection(() => {});
+
+    // Act
+    await audioSocket["handleData"](
+      Buffer.from([0x01, 0x00, 0x01, 0x00]),
+      stream,
+      audioStream,
+      { buffer: Buffer.alloc(0) }
+    );
+
+    // Assert
+    expect(emitStub).to.have.been.calledWith(
+      EventType.ERROR,
+      match.instanceOf(Error)
+    );
   });
 });

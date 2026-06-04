@@ -77,6 +77,13 @@ message VerbRequest {
 // Common response for verbs
 message VerbResponse {
   string media_session_ref = 1;
+
+  // Optional terminal/diagnostic reason for responses that close a session.
+  // Existing clients may ignore these fields; they are primarily used by
+  // hangup_response to distinguish caller/provider/app/media/gRPC teardown.
+  string reason = 2;
+  string source = 3;
+  string hangup_cause = 4;
 }
 
 // Request to play a sound
@@ -252,6 +259,9 @@ message DialRequest {
     BOTH = 2;
   }
   RecordDirection record_direction = 5;
+
+  // Metadata to propagate to the dialed leg.
+  google.protobuf.Struct metadata = 6;
 }
 
 // Dial status message
@@ -271,6 +281,39 @@ message DialStatus {
     FAILED = 6;
   }
   Status status = 2;
+
+  // The runtime/app leg call reference created by app handoff.
+  string runtime_call_ref = 3;
+
+  // Transitional alias for runtime_call_ref.
+  string child_call_ref = 4;
+
+  // The target app reference used for app handoff.
+  string app_ref = 5;
+
+  // The current stream reference when a stream has been established.
+  string stream_ref = 6;
+
+  // Technical source for terminal dial statuses.
+  string close_source = 7;
+
+  // Stream/media accounting for app handoff diagnostics.
+  bool saw_audio_in = 8;
+  bool saw_audio_out = 9;
+  string first_audio_in_at = 10;
+  string first_audio_out_at = 11;
+  uint32 first_audio_in_bytes = 12;
+  uint32 first_audio_out_bytes = 13;
+  uint32 audio_in_bytes_total = 14;
+  uint32 audio_out_bytes_total = 15;
+  string start_stream_response_at = 16;
+  uint32 first_audio_in_delta_ms = 17;
+  uint32 first_audio_out_delta_ms = 18;
+  string cancel_at = 19;
+  string close_reason = 20;
+  uint32 cancel_delta_ms = 21;
+  uint32 cancel_after_first_audio_in_delta_ms = 22;
+  uint32 cancel_after_first_audio_out_delta_ms = 23;
 }
 
 // Request to start an audio stream

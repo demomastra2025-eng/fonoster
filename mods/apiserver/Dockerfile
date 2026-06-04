@@ -23,6 +23,13 @@ RUN npm run build
 RUN cd mods/apiserver \
   && npm pack \
   && npm install -g $(ls *.tgz) \
+  && cd /work/mods/common \
+  && npm pack \
+  && npm install --prefix /usr/local/lib/node_modules/@fonoster/apiserver $(ls *.tgz) \
+  && cd /work/mods/streams \
+  && npm pack \
+  && npm install --prefix /usr/local/lib/node_modules/@fonoster/apiserver $(ls *.tgz) \
+  && cd /work/mods/apiserver \
   && cp schema.prisma /usr/local/lib/node_modules/@fonoster/apiserver/ \
   && npx prisma generate --schema /usr/local/lib/node_modules/@fonoster/apiserver/schema.prisma \
   && cd /work \
@@ -31,17 +38,10 @@ RUN cd mods/apiserver \
   && mv mods/identity/src/generated /usr/local/lib/node_modules/@fonoster/apiserver/node_modules/@fonoster/identity/dist \
   && wget https://github.com/jwilder/dockerize/releases/download/"$DOCKERIZE_VERSION"/dockerize-linux-amd64-"$DOCKERIZE_VERSION".tar.gz \
   && tar -C /usr/local/bin -xzvf dockerize-linux-amd64-"$DOCKERIZE_VERSION".tar.gz \
-  && rm -rf dockerize-linux-amd64-"$DOCKERIZE_VERSION".tar.gz mods/apiserver/*.tgz
+  && rm -rf dockerize-linux-amd64-"$DOCKERIZE_VERSION".tar.gz mods/apiserver/*.tgz mods/common/*.tgz mods/streams/*.tgz
 
-# Clean up unnecessary files from node_modules to reduce size
-RUN cd /usr/local/lib/node_modules/@fonoster/apiserver/node_modules && \
-  find . -name "*.map" -type f -delete 2>/dev/null || true && \
-  find . -name "*.test.js" -o -name "*.test.ts" -o -name "*.spec.js" -o -name "*.spec.ts" -type f -delete 2>/dev/null || true && \
-  find . -type d \( -name "test" -o -name "tests" -o -name "__tests__" -o -name ".github" -o -name ".nyc_output" -o -name "coverage" -o -name "docs" -o -name "examples" \) -exec rm -rf {} + 2>/dev/null || true && \
-  find . -name "*.md" -o -name "LICENSE" -o -name "CHANGELOG*" -type f -delete 2>/dev/null || true && \
-  find . -name "*.ts" -not -path "*/node_modules/@types/*" -type f -delete 2>/dev/null || true && \
-  cd /work && \
-  rm -rf node_modules mods/*/node_modules mods/*/dist mods/*/.nyc_output mods/*/coverage 2>/dev/null || true
+# Keep build deterministic and avoid unbounded post-build traversal of dependency trees.
+# Runtime image copies only the packed apiserver payload below.
 
 ##
 # Run stage

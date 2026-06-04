@@ -16,10 +16,14 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { Bridge, Channel } from "ari-client";
+import { type Bridge, type Channel } from "ari-client";
 
-function handleChannelLeftBridge(params: { bridge: Bridge; dialed: Channel }) {
-  const { dialed, bridge } = params;
+function handleChannelLeftBridge(params: {
+  bridge: Bridge;
+  dialed: Channel;
+  destroyBridge?: boolean;
+}) {
+  const { dialed, bridge, destroyBridge = true } = params;
 
   return async () => {
     try {
@@ -28,10 +32,12 @@ function handleChannelLeftBridge(params: { bridge: Bridge; dialed: Channel }) {
       /** We can only try */
     }
 
-    try {
-      await bridge.destroy();
-    } catch (e) {
-      /* Ignore because the bridge might not exist anymore */
+    if (destroyBridge) {
+      try {
+        await bridge.destroy();
+      } catch (e) {
+        /* Ignore because the bridge might not exist anymore */
+      }
     }
   };
 }

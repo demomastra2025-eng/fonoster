@@ -37,7 +37,7 @@ describe("@voice/verbs/dial", function () {
     // Arrange
     const { Dial } = await import("../src/verbs");
 
-    const voice = getVoiceObject(sandbox, "dialResponse");
+    const voice = getVoiceObject(sandbox, "dialStatus");
 
     const dial = new Dial(voiceRequest, voice);
 
@@ -69,8 +69,8 @@ describe("@voice/verbs/dial", function () {
       .onFirstCall()
       .callsFake((_, cb) => {
         cb({
-          dialResponse: { status: DialStatus.PROGRESS },
-          content: "dialResponse"
+          dialStatus: DialStatus.PROGRESS,
+          content: "dialStatus"
         });
       });
 
@@ -91,8 +91,8 @@ describe("@voice/verbs/dial", function () {
 
     stream.on(dummyCallback);
 
-    voice.on.yield({ dialResponse: { status: DialStatus.PROGRESS } });
-    voice.on.yield({ dialResponse: { status: DialStatus.ANSWER } });
+    voice.on.yield({ dialStatus: DialStatus.PROGRESS });
+    voice.on.yield({ dialStatus: DialStatus.ANSWER });
 
     // Assert
     expect(dummyCallback).to.have.been.calledTwice;
@@ -105,7 +105,7 @@ describe("@voice/verbs/dial", function () {
     // Arrange
     const { Dial } = await import("../src/verbs");
 
-    const voice = getVoiceObject(sandbox, "dialResponse");
+    const voice = getVoiceObject(sandbox, "dialStatus");
 
     const dial = new Dial(voiceRequest, voice);
 
