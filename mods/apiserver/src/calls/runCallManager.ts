@@ -37,6 +37,23 @@ type CallManagerConfig = {
   ariPassword: string;
 };
 
+function buildPjsipEndpoint(destination: string) {
+  const target = String(destination || "").trim();
+  if (target.toUpperCase().startsWith("PJSIP/")) {
+    return target;
+  }
+
+  const targetUri =
+    target.toLowerCase().startsWith("sip:") ||
+    target.toLowerCase().startsWith("sips:")
+      ? target
+      : target.includes("@")
+        ? `sip:${target}`
+        : `sip:${target}@${ASTERISK_SYSTEM_DOMAIN}`;
+
+  return `PJSIP/${ASTERISK_TRUNK}/${targetUri}`;
+}
+
 async function createCreateCallSubscriber(config: CallManagerConfig) {
   const { natsUrl, ariProxyUrl, ariUsername, ariPassword } = config;
 
@@ -79,7 +96,7 @@ async function createCreateCallSubscriber(config: CallManagerConfig) {
       await ariConn.channels.originate({
         context: CALL_CONTEXT,
         extension: CALL_EXTENSION,
-        endpoint: `PJSIP/${ASTERISK_TRUNK}/sip:${to}@${ASTERISK_SYSTEM_DOMAIN}`,
+        endpoint: buildPjsipEndpoint(to),
         timeout,
         variables: {
           "PJSIP_HEADER(add,X-Call-Ref)": ref,

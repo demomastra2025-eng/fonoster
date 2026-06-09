@@ -70,6 +70,10 @@ function mergeMetadata(
 
 function buildPjsipEndpoint(destination: string) {
   const target = destination.trim();
+  if (target.toUpperCase().startsWith("PJSIP/")) {
+    return target;
+  }
+
   const targetUri =
     target.toLowerCase().startsWith("sip:") ||
     target.toLowerCase().startsWith("sips:")
@@ -85,6 +89,10 @@ function buildPjsipEndpoint(destination: string) {
 function createDialHandler(ari: Client, voiceClient: VoiceClient) {
   return async function dial(request: DialRequest) {
     const { mediaSessionRef: channelId, destination, timeout } = request;
+    const requestWithCaller = request as DialRequest & {
+      callerId?: string;
+      caller_id?: string;
+    };
 
     try {
       const callerChannel = await ari.channels.get({ channelId });
@@ -94,6 +102,10 @@ function createDialHandler(ari: Client, voiceClient: VoiceClient) {
       const ingressNumber =
         (await getChannelVarWithoutThrow(ChannelVar.INGRESS_NUMBER))?.value ||
         "";
+      const dodNumber =
+        requestWithCaller.callerId ||
+        requestWithCaller.caller_id ||
+        ingressNumber;
 
       const currentCallRef =
         (await getChannelVarWithoutThrow(ChannelVar.CALL_REF))?.value ||
@@ -190,7 +202,7 @@ function createDialHandler(ari: Client, voiceClient: VoiceClient) {
         timeout,
         variables: {
           "PJSIP_HEADER(add,X-Call-Ref)": currentCallRef,
-          "PJSIP_HEADER(add,X-Dod-Number)": ingressNumber,
+          "PJSIP_HEADER(add,X-Dod-Number)": dodNumber,
           "PJSIP_HEADER(add,X-Is-Api-Originated-Type)": "true"
         }
       });
