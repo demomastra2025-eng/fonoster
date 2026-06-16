@@ -236,7 +236,13 @@ async function notifyRecordingReady(config: VoiceClientConfig) {
   }
 
   const accountId =
-    metadata.onelinkAccountId || process.env.APISERVER_ONELINK_DEFAULT_ACCOUNT_ID;
+    metadata.onelinkAccountId ||
+    metadata.onelink_account_id ||
+    metadata.chatwootAccountId ||
+    metadata.chatwoot_account_id ||
+    metadata.accountId ||
+    metadata.account_id ||
+    process.env.APISERVER_ONELINK_DEFAULT_ACCOUNT_ID;
 
   if (!accountId) {
     logger.verbose("recording_ready skipped because OneLink account_id is missing", {
