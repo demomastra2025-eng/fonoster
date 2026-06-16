@@ -26,6 +26,52 @@ const CALL_DIRECTION_HEADER = "X-Call-Direction";
 const DOD_NUMBER_HEADER = "X-Dod-Number";
 const API_ORIGINATED_TYPE_HEADER = "X-Is-Api-Originated-Type";
 
+const CALL_REF_CACHE_TTL_MS = 2 * 60 * 60 * 1000;
+const MAX_CALL_REF_CACHE_SIZE = 10000;
+const callRefsByCallId = new Map<string, { ref: string; updatedAt: number }>();
+
+function stringValue(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function cleanupCallRefCache(now = Date.now()) {
+  if (callRefsByCallId.size <= MAX_CALL_REF_CACHE_SIZE) {
+    return;
+  }
+
+  Array.from(callRefsByCallId.entries()).forEach(([callId, entry]) => {
+    if (now - entry.updatedAt > CALL_REF_CACHE_TTL_MS) {
+      callRefsByCallId.delete(callId);
+    }
+  });
+}
+
+function rememberCallRef(callId: string, ref: string, now = Date.now()) {
+  if (!callId || !ref) {
+    return;
+  }
+
+  cleanupCallRefCache(now);
+  callRefsByCallId.set(callId, { ref, updatedAt: now });
+}
+
+function resolveCallRef(callId: string, headerCallRef: string): string {
+  if (headerCallRef) {
+    rememberCallRef(callId, headerCallRef);
+    return headerCallRef;
+  }
+
+  const known = callRefsByCallId.get(callId);
+  if (known) {
+    rememberCallRef(callId, known.ref);
+    return known.ref;
+  }
+
+  const generatedRef = uuidv4();
+  rememberCallRef(callId, generatedRef);
+  return generatedRef;
+}
+
 function transformEvent(
   event: Record<string, unknown>
 ): Record<string, unknown> {
@@ -55,17 +101,17 @@ function transformEvent(
   }
 
   const extraHeaders = event.extraHeaders as Record<string, string>;
+  const callId = stringValue(event.callId);
 
-  if (extraHeaders && Object.keys(extraHeaders).length > 0) {
+  if (extraHeaders) {
     if (extraHeaders[ACCESS_KEY_ID_HEADER]) {
       transformedEvent.accessKeyId = extraHeaders[ACCESS_KEY_ID_HEADER];
     }
 
     if (extraHeaders[CALL_REF_HEADER]) {
-      transformedEvent.ref = extraHeaders[CALL_REF_HEADER];
+      transformedEvent.ref = resolveCallRef(callId, extraHeaders[CALL_REF_HEADER]);
     } else {
-      // SIP originated calls don't have a ref so we need to create one
-      transformedEvent.ref = uuidv4();
+      transformedEvent.ref = resolveCallRef(callId, "");
     }
 
     if (extraHeaders[DOD_NUMBER_HEADER]) {
@@ -86,6 +132,10 @@ function transformEvent(
   // Delete the extra headers as they may contain sensitive information
   delete transformedEvent.extraHeaders;
   delete transformedEvent.callId;
+
+  if (callId && (event.endTime || event.hangupCause)) {
+    callRefsByCallId.delete(callId);
+  }
 
   return transformedEvent;
 }

@@ -17,3 +17,6 @@ config/assistant*
 .next
 next-env.d.ts
 .npmrc
+*.bak-*
+*.bak.*
+*.codex-backup-*
